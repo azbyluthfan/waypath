@@ -1,0 +1,48 @@
+# Default isochrone load profile: a weighted mix of request types.
+# Fields per [[request]]: name, weight (relative share), mode
+# (car|motorbike|cycle|walk), minutes, format (h3|geojson|wkb, default h3),
+# direction (outbound|inbound, default outbound), time (free-flow | weekday |
+# "<day> HH:MM", default free-flow). "weekday" = random Mon-Fri 06:00-21:59 WIB.
+name = "default"
+
+[[request]]
+name = "car 10/20/30 h3"
+weight = 40
+mode = "car"
+minutes = [10, 20, 30]
+time = "weekday"
+
+[[request]]
+name = "motorbike 10/20/30 h3"
+weight = 25
+mode = "motorbike"
+minutes = [10, 20, 30]
+time = "weekday"
+
+[[request]]
+name = "car 15 h3"
+weight = 15
+mode = "car"
+minutes = [15]
+time = "weekday"
+
+[[request]]
+name = "car 30/60 h3"
+weight = 10
+mode = "car"
+minutes = [30, 60]
+time = "weekday"
+
+[[request]]
+name = "walk 10/15 h3"
+weight = 5
+mode = "walk"
+minutes = [10, 15]
+
+[[request]]
+name = "car 10/20/30 geojson"
+weight = 5
+mode = "car"
+minutes = [10, 20, 30]
+format = "geojson"
+time = "weekday"

@@ -1,0 +1,58 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+publish = false
+
+[workspace.dependencies]
+waypath-core = { path = "crates/waypath-core" }
+waypath-speeds = { path = "crates/waypath-speeds" }
+waypath-geometry = { path = "crates/waypath-geometry" }
+waypath-proto = { path = "crates/waypath-proto" }
+waypath-server = { path = "crates/waypath-server" }
+waypath-builder = { path = "crates/waypath-builder" }
+waypath-traffic = { path = "crates/waypath-traffic" }
+
+anyhow = "1"
+arc-swap = "1.7"
+arrow = { version = "60", default-features = false }
+bytemuck = { version = "1", features = ["derive"] }
+axum = "0.8"
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+clap = { version = "4", features = ["derive"] }
+csv = "1.4"
+contour = "0.13"
+geo = "0.34"
+geo-types = "0.7"
+h3o = "0.11"
+zstd = "0.13"
+memmap2 = "0.9"
+osmpbf = "0.3"
+parquet = { version = "60", default-features = false, features = ["arrow", "snap", "zstd"] }
+prost = "0.14"
+redis = { version = "1.8", default-features = false, features = ["aio", "tokio-comp", "connection-manager", "script"] }
+prost-types = "0.14"
+protoc-bin-vendored = "3"
+rayon = "1.10"
+reqwest = { version = "0.13", default-features = false, features = ["json", "query", "rustls"] }
+rstar = "0.14"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "signal"] }
+tokio-stream = { version = "0.1", features = ["net"] }
+toml = "1"
+tonic = "0.14"
+tonic-prost = "0.14"
+tonic-prost-build = "0.14"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tempfile = "3"
+
+[profile.release]
+debug = 1
+lto = "thin"
+codegen-units = 1

@@ -1,0 +1,229 @@
+syntax = "proto3";
+package waypath.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Routing and isochrones for Java. See docs/api/README.md.
+service Waypath {
+  rpc Route(RouteRequest) returns (RouteResponse);
+  rpc Isochrone(IsochroneRequest) returns (IsochroneResponse);
+  // Many centers in, results streamed back in completion order (match by request_id).
+  rpc BatchIsochrone(stream IsochroneRequest) returns (stream IsochroneResponse);
+  rpc Info(InfoRequest) returns (InfoResponse);
+
+  // Job queue, for bursts above what the servers compute at once. Needs a
+  // [jobs] section (Redis) in the server config; UNIMPLEMENTED otherwise.
+  // Submit returns at once with a ticket per request; fetch the result with
+  // GetJob (poll after ticket.poll_after_s) or follow it with WatchJob.
+  rpc SubmitIsochrone(SubmitIsochroneRequest) returns (SubmitIsochroneResponse);
+  rpc GetJob(GetJobRequest) returns (JobStatus);
+  // Queue position and estimated wait every few seconds, then the result.
+  rpc WatchJob(GetJobRequest) returns (stream JobStatus);
+}
+
+enum Mode {
+  MODE_UNSPECIFIED = 0;
+  MODE_WALK = 1;
+  MODE_CYCLE = 2;
+  MODE_MOTORBIKE = 3;
+  MODE_CAR = 4;
+}
+
+enum Direction {
+  DIRECTION_UNSPECIFIED = 0;  // treated as OUTBOUND
+  DIRECTION_OUTBOUND = 1;     // from center outward
+  DIRECTION_INBOUND = 2;      // from surroundings toward center
+}
+
+enum DayType {
+  DAY_TYPE_UNSPECIFIED = 0;
+  DAY_TYPE_MON_THU = 1;
+  DAY_TYPE_FRI = 2;
+  DAY_TYPE_SAT = 3;
+  DAY_TYPE_SUN = 4;
+}
+
+message LatLng {
+  double lat = 1;
+  double lng = 2;
+}
+
+message Slot {
+  DayType day_type = 1;
+  uint32 slot_index = 2;  // 0 = 00:00-05:00, 1..19 = 05:00-24:00 hourly (WIB)
+}
+
+message TimeSpec {
+  oneof spec {
+    google.protobuf.Timestamp departure = 1;  // outbound / routing
+    google.protobuf.Timestamp arrival = 2;    // inbound
+    Slot slot = 3;                            // explicit slot, for batch planning
+    bool free_flow = 4;                       // ignore traffic factors
+  }
+  // If true and traffic factors cannot be applied, fail with
+  // FAILED_PRECONDITION instead of falling back to free-flow.
+  bool require_traffic = 5;
+}
+// An empty (or absent) TimeSpec means free-flow.
+
+enum TrafficStatus {
+  TRAFFIC_STATUS_UNSPECIFIED = 0;
+  TRAFFIC_APPLIED = 1;
+  TRAFFIC_PARTIAL = 2;
+  FREE_FLOW_REQUESTED = 3;
+  FREE_FLOW_NO_DATA = 4;
+  TRAFFIC_NOT_APPLICABLE = 5;  // walk and cycle: constant speeds, no traffic model
+}
+
+message TrafficInfo {
+  TrafficStatus status = 1;
+  double free_flow_share = 2;  // share of travel time on edges that fell back to free-flow
+  Slot slot_used = 3;          // resolved slot, empty when free-flow
+  // Share of travel time on edges with a per-road speed (the rest of the
+  // traffic share used the factor table).
+  double road_speed_share = 4;
+}
+
+message AlternativeOptions {
+  uint32 max_paths = 1;       // default 3, max 5
+  double max_overlap = 2;     // default 0.6
+  double max_stretch = 3;     // default 1.3
+}
+
+message RouteRequest {
+  LatLng origin = 1;
+  LatLng destination = 2;
+  Mode mode = 3;
+  TimeSpec time = 4;
+  AlternativeOptions alternatives = 5;
+  bool include_geometry = 6;  // encoded polyline, precision 6
+}
+
+message Path {
+  uint32 rank = 1;
+  double duration_s = 2;
+  double distance_m = 3;
+  double overlap_with_best = 4;
+  string polyline6 = 5;
+  repeated ClassShare road_class_shares = 6;  // share of distance by road class
+}
+
+message ClassShare {
+  string road_class = 1;
+  double share = 2;
+}
+
+message RouteResponse {
+  repeated Path paths = 1;
+  Versions versions = 2;
+  TrafficInfo traffic = 3;
+}
+
+enum GeometryFormat {
+  GEOMETRY_FORMAT_UNSPECIFIED = 0;  // treated as H3
+  GEOMETRY_FORMAT_GEOJSON = 1;
+  GEOMETRY_FORMAT_WKB = 2;
+  GEOMETRY_FORMAT_H3 = 3;
+}
+
+message IsochroneRequest {
+  string request_id = 1;            // echoed back, for batch correlation
+  LatLng center = 2;
+  Mode mode = 3;
+  Direction direction = 4;
+  repeated uint32 durations_s = 5;  // e.g. [600, 1200, 1800]
+  TimeSpec time = 6;
+  GeometryFormat format = 7;
+  uint32 h3_resolution = 8;         // for H3 format; 0 = server default
+  double simplify_tolerance_m = 9;  // for polygon formats; 0 = server default
+}
+
+message Contour {
+  uint32 duration_s = 1;
+  bytes geometry = 2;               // GeoJSON (UTF-8) or WKB MultiPolygon
+  repeated uint64 h3_cells = 3;     // H3 format
+}
+
+message IsochroneResponse {
+  string request_id = 1;
+  repeated Contour contours = 2;
+  Versions versions = 3;
+  TrafficInfo traffic = 4;
+  // Set only in BatchIsochrone, when this item failed (the stream continues).
+  ItemError error = 5;
+}
+
+message ItemError {
+  int32 code = 1;  // google.rpc.Code
+  string message = 2;
+}
+
+message Versions {
+  string graph_version = 1;
+  string factor_version = 2;       // empty when no factor table is loaded
+  string road_speeds_version = 3;  // empty when no per-road speeds are loaded
+}
+
+message InfoRequest {}
+
+message ModeLimits {
+  Mode mode = 1;
+  uint32 max_isochrone_s = 2;
+}
+
+message InfoResponse {
+  Versions versions = 1;
+  repeated Mode modes = 2;
+  bool traffic_available = 3;
+  string factor_status = 4;  // last factor load error, empty when healthy
+  LatLng coverage_min = 5;
+  LatLng coverage_max = 6;
+  repeated ModeLimits limits = 7;
+  uint32 max_durations = 8;
+  uint32 max_paths = 9;
+}
+
+// ---------------------------------------------------------------- job queue
+
+message SubmitIsochroneRequest {
+  repeated IsochroneRequest requests = 1;  // at most [jobs] max_submit per call
+}
+
+message SubmitIsochroneResponse {
+  repeated JobTicket tickets = 1;  // one per request, same order
+}
+
+message JobTicket {
+  string job_id = 1;          // empty when refused
+  string request_id = 2;      // echoed from the request
+  uint64 position = 3;        // jobs ahead in the queue (approximate)
+  uint32 estimated_wait_s = 4;
+  uint32 poll_after_s = 5;    // suggested delay before the first GetJob
+  bool deduplicated = 6;      // an identical queued or recent job was reused
+  // Set when refused: RESOURCE_EXHAUSTED when the wait would exceed the
+  // server's limit (retry later), INVALID_ARGUMENT for a bad request.
+  ItemError error = 7;
+}
+
+message GetJobRequest {
+  string job_id = 1;
+}
+
+enum JobState {
+  JOB_STATE_UNSPECIFIED = 0;
+  JOB_STATE_QUEUED = 1;
+  JOB_STATE_RUNNING = 2;
+  JOB_STATE_DONE = 3;
+  JOB_STATE_FAILED = 4;   // the search failed; see error
+  JOB_STATE_EXPIRED = 5;  // waited longer than the server's queue TTL
+}
+
+message JobStatus {
+  string job_id = 1;
+  JobState state = 2;
+  uint64 position = 3;         // QUEUED: jobs ahead (approximate)
+  uint32 estimated_wait_s = 4; // QUEUED: until the result, approximate
+  uint32 poll_after_s = 5;     // suggested delay before the next GetJob
+  IsochroneResponse result = 6;  // DONE; request_id is the first submitter's
+  ItemError error = 7;           // FAILED, EXPIRED
+}

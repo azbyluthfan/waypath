@@ -1,0 +1,65 @@
+# Rules for `waypath-builder derive-zones`: which kabupaten/kota (OSM admin
+# areas) get which zone type. These are also the built-in defaults.
+#
+# Keys are made from the OSM name: "kota:<name>" or "kabupaten:<name>", lower
+# case, without the "Kota", "Kota Administrasi", "Kabupaten" prefix.
+# Run derive-zones once and read the area_key column (or the log) to see the
+# exact keys. Keys that match no area are reported as unmatched.
+
+# OSM admin_level of the areas to classify: 5 = kabupaten/kota in Indonesia.
+admin_level = 5
+
+# Dense core of the five major metros.
+metro_core = [
+  "kota:jakarta pusat",
+  "kota:jakarta utara",
+  "kota:jakarta barat",
+  "kota:jakarta selatan",
+  "kota:jakarta timur",
+  "kota:surabaya",
+  "kota:bandung",
+  "kota:semarang",
+  "kota:yogyakarta",
+]
+
+# Rest of the metro areas. Whole kabupaten are coarse (Kabupaten Bogor
+# includes mountains); split by kecamatan later if the data asks for it.
+metro_periphery = [
+  # Jabodetabek
+  "kota:bogor",
+  "kabupaten:bogor",
+  "kota:depok",
+  "kota:tangerang",
+  "kota:tangerang selatan",
+  "kabupaten:tangerang",
+  "kota:bekasi",
+  "kabupaten:bekasi",
+  # Gerbangkertosusila (Surabaya)
+  "kabupaten:sidoarjo",
+  "kabupaten:gresik",
+  "kota:mojokerto",
+  "kabupaten:mojokerto",
+  "kabupaten:lamongan",
+  "kabupaten:bangkalan",
+  # Bandung Raya
+  "kota:cimahi",
+  "kabupaten:bandung",
+  "kabupaten:bandung barat",
+  # Kedungsepur (Semarang)
+  "kabupaten:semarang",
+  "kabupaten:kendal",
+  "kabupaten:demak",
+  "kota:salatiga",
+  # Yogyakarta
+  "kabupaten:sleman",
+  "kabupaten:bantul",
+]
+
+# Extra areas to treat as secondary cities (besides every other kota).
+secondary_city = []
+
+# Any kota not listed above.
+other_kota = "secondary_city"
+
+# Everything else.
+default = "rural"

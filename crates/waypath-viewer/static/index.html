@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Waypath viewer</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root { --fg:#1f2328; --muted:#656d76; --line:#d0d7de; --bg:#f6f8fa; --ok:#1a7f37; --bad:#cf222e; --accent:#0969da; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; font:13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color:var(--fg); }
+  #app { display:flex; height:100%; }
+  #side { width:370px; flex:none; overflow-y:auto; border-right:1px solid var(--line); background:#fff; }
+  #map { flex:1; }
+  header { padding:10px 12px; border-bottom:1px solid var(--line); background:var(--bg); }
+  header h1 { font-size:15px; margin:0 0 2px; }
+  header .meta { color:var(--muted); font-size:12px; }
+  header #link { margin-top:6px; font-size:12px; }
+  section { padding:10px 12px; border-bottom:1px solid var(--line); }
+  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:0 0 8px; }
+  .tabs { display:flex; gap:4px; }
+  .tabs button { flex:1; }
+  button { font:inherit; padding:4px 8px; border:1px solid var(--line); border-radius:6px; background:#fff; cursor:pointer; }
+  button:hover { background:var(--bg); }
+  button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .row { display:flex; gap:8px; align-items:center; margin:6px 0; flex-wrap:wrap; }
+  .row label { color:var(--muted); min-width:72px; }
+  select, input { font:inherit; padding:3px 5px; border:1px solid var(--line); border-radius:5px; }
+  input[type=text] { width:110px; }
+  .hint { color:var(--muted); font-size:12px; margin:4px 0; }
+  .path { border:1px solid var(--line); border-radius:6px; padding:6px 8px; margin:6px 0; cursor:pointer; }
+  .path:hover { border-color:var(--accent); }
+  .path .top { display:flex; gap:8px; align-items:center; }
+  .sw { width:14px; height:4px; border-radius:2px; flex:none; }
+  .sw.dash { background:repeating-linear-gradient(90deg,#111 0 4px,transparent 4px 7px) !important; }
+  .num { font-variant-numeric: tabular-nums; }
+  .bar { display:flex; height:6px; border-radius:3px; overflow:hidden; margin-top:5px; background:var(--bg); }
+  .shares { color:var(--muted); font-size:11px; margin-top:3px; }
+  .err { color:var(--bad); white-space:pre-wrap; }
+  .case { border:1px solid var(--line); border-radius:6px; padding:6px 8px; margin:6px 0; }
+  .case .top { display:flex; gap:6px; align-items:center; }
+  .case .name { flex:1; cursor:pointer; font-weight:500; }
+  .badge { font-size:11px; font-weight:600; padding:1px 6px; border-radius:10px; background:var(--bg); color:var(--muted); }
+  .badge.pass { background:#dafbe1; color:var(--ok); }
+  .badge.fail { background:#ffebe9; color:var(--bad); }
+  .checks { margin:4px 0 0; padding:0; list-style:none; font-size:12px; }
+  .checks li.ok::before { content:"✓ "; color:var(--ok); }
+  .checks li.no::before { content:"✗ "; color:var(--bad); }
+  .note { color:var(--muted); font-size:12px; }
+  .legend div { display:flex; align-items:center; gap:6px; margin:2px 0; font-size:12px; }
+  .legend .ln { width:22px; height:4px; border-radius:2px; }
+  .arrow { color:#0b3d91; font-size:13px; line-height:13px; text-align:center; text-shadow:0 0 2px #fff,0 0 2px #fff; }
+  .summary { margin-top:6px; font-weight:600; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<div id="app">
+<div id="side">
+  <header>
+    <h1>Waypath viewer</h1>
+    <div class="meta" id="meta">connecting…</div>
+    <button id="link" title="Put this view in the address bar, to share or bookmark">Link to this view</button>
+  </header>
+
+  <section>
+    <div class="tabs">
+      <button data-tab="route" class="on">Route</button>
+      <button data-tab="iso">Isochrone</button>
+      <button data-tab="cases">Test cases</button>
+    </div>
+  </section>
+
+  <section id="common">
+    <div class="row"><label>Mode</label>
+      <select id="mode">
+        <option value="car">Car</option>
+        <option value="motorbike">Motorbike</option>
+        <option value="cycle">Cycle</option>
+        <option value="walk">Walk</option>
+      </select>
+    </div>
+    <div class="row"><label>Time</label>
+      <label style="min-width:0"><input type="checkbox" id="freeflow" checked> free-flow</label>
+      <input type="datetime-local" id="departure" disabled>
+    </div>
+    <div class="hint">Departure is local time (WIB). Traffic applies only when the server has a factor table.</div>
+  </section>
+
+  <section id="tab-route">
+    <h2>Route</h2>
+    <div class="hint">Click the map for the origin, then the destination. Drag the markers to change them.</div>
+    <div class="row"><label>Paths</label>
+      <select id="alts"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select>
+      <label style="min-width:0">compare with</label>
+      <select id="cmp"><option value="">none</option><option value="car">car</option><option value="motorbike">motorbike</option><option value="cycle">cycle</option><option value="walk">walk</option></select>
+    </div>
+    <div class="row"><button id="swap">Swap ends</button><button id="clear">Clear</button></div>
+    <div id="route-out"></div>
+  </section>
+
+  <section id="tab-iso" class="hidden">
+    <h2>Isochrone</h2>
+    <div class="hint">Click the map to set the center.</div>
+    <div class="row"><label>Minutes</label><input type="text" id="minutes" value="10,20,30"></div>
+    <div class="row"><label>Direction</label>
+      <select id="dir"><option value="outbound">outbound (from center)</option><option value="inbound">inbound (to center)</option></select>
+    </div>
+    <div class="row"><label>Output</label>
+      <select id="fmt"><option value="h3">H3 cells</option><option value="polygon">polygons</option></select>
+      <select id="res"><option value="8">res 8</option><option value="9" selected>res 9</option><option value="10">res 10</option></select>
+    </div>
+    <div id="iso-out"></div>
+  </section>
+
+  <section id="tab-cases" class="hidden">
+    <h2>Test cases</h2>
+    <div class="hint" id="cases-file"></div>
+    <div class="row"><button id="run-all">Run all</button><button id="reload-cases">Reload file</button></div>
+    <div id="cases-summary" class="summary"></div>
+    <div id="cases-list"></div>
+  </section>
+
+  <section id="roads-sec">
+    <h2>Roads layer</h2>
+    <div id="roads-off" class="hint">Start the viewer with <code>--graph</code> to see roads as the router sees them.</div>
+    <div id="roads-on" class="hidden">
+      <label><input type="checkbox" id="roads"> show roads (zoom 16+)</label>
+      <div class="hint" id="roads-status"></div>
+      <div class="legend">
+        <div><span class="ln" style="background:#7c3aed"></span>toll (car only)</div>
+        <div><span class="ln" style="background:#f97316"></span>motorbike, not car (gang)</div>
+        <div><span class="ln" style="background:#2563eb"></span>one-way for car (arrow = allowed direction)</div>
+        <div><span class="ln" style="background:#eab308"></span>narrow: car slowed</div>
+        <div><span class="ln" style="background:#16a34a"></span>walk / cycle only</div>
+        <div><span class="ln" style="background:#9ca3af"></span>open to car both ways</div>
+      </div>
+      <div class="hint">Click a road for its details.</div>
+    </div>
+  </section>
+</div>
+<div id="map"></div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const PATH_COLORS = ['#1d4ed8', '#9333ea', '#0d9488', '#ea580c', '#db2777'];
+const CLASS_COLORS = { toll:'#7c3aed', arterial:'#dc2626', collector:'#f59e0b', local:'#60a5fa', minor:'#9ca3af' };
+const BAND_COLORS = ['#1a9850', '#91cf60', '#d9ef8b', '#fee08b', '#fc8d59', '#d73027'];
+
+const map = L.map('map', { preferCanvas: true }).setView([-6.2, 106.83], 12);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19, attribution: '&copy; OpenStreetMap contributors',
+}).addTo(map);
+const roadsLayer = L.layerGroup().addTo(map);
+const resultLayer = L.layerGroup().addTo(map);
+const markerLayer = L.layerGroup().addTo(map);
+
+let tab = 'route';
+let fitNext = false; // fit the map to the next route (views opened from a link)
+let fromLink = false; // opened from a link: no zoom animation, so the view settles at once
+let origin = null, dest = null, center = null;
+let mOrigin = null, mDest = null, mCenter = null;
+let roadsAvailable = false;
+
+async function api(method, url, body) {
+  const r = await fetch(url, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({ code: String(r.status), message: r.statusText }));
+  if (!r.ok) throw j;
+  return j;
+}
+const errText = (e) => e && e.code ? `${e.code}: ${e.message}` : String(e);
+const fmtMin = (s) => (s / 60).toFixed(1) + ' min';
+const fmtKm = (m) => (m / 1000).toFixed(2) + ' km';
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+
+function departure() {
+  if ($('freeflow').checked || !$('departure').value) return null;
+  return $('departure').value + ':00+07:00';
+}
+
+// ---------- tabs ----------
+document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
+  tab = b.dataset.tab;
+  document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
+  $('tab-route').classList.toggle('hidden', tab !== 'route');
+  $('tab-iso').classList.toggle('hidden', tab !== 'iso');
+  $('tab-cases').classList.toggle('hidden', tab !== 'cases');
+  $('common').classList.toggle('hidden', tab === 'cases');
+  resultLayer.clearLayers(); markerLayer.clearLayers();
+  if (tab === 'route') { placeRouteMarkers(); runRoute(); }
+  if (tab === 'iso') { placeCenter(); runIso(); }
+  if (tab === 'cases') loadCases();
+});
+$('freeflow').onchange = () => { $('departure').disabled = $('freeflow').checked; rerun(); };
+$('departure').onchange = rerun;
+$('mode').onchange = rerun;
+function rerun() { if (tab === 'route') runRoute(); else if (tab === 'iso') runIso(); }
+
+// ---------- route ----------
+function pin(latlng, label, color, onMove) {
+  const icon = L.divIcon({ className: '', html: `<div style="background:${color};color:#fff;border:2px solid #fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.4)">${label}</div>`, iconSize: [22, 22], iconAnchor: [11, 11] });
+  const m = L.marker(latlng, { icon, draggable: !!onMove }).addTo(markerLayer);
+  if (onMove) m.on('dragend', () => onMove(m.getLatLng()));
+  return m;
+}
+function placeRouteMarkers() {
+  markerLayer.clearLayers();
+  if (origin) mOrigin = pin(origin, 'A', '#16a34a', (p) => { origin = p; runRoute(); });
+  if (dest) mDest = pin(dest, 'B', '#dc2626', (p) => { dest = p; runRoute(); });
+}
+$('swap').onclick = () => { [origin, dest] = [dest, origin]; placeRouteMarkers(); runRoute(); };
+$('clear').onclick = () => { origin = dest = null; markerLayer.clearLayers(); resultLayer.clearLayers(); $('route-out').innerHTML = ''; };
+$('alts').onchange = runRoute;
+$('cmp').onchange = runRoute;
+
+function shareBar(shares) {
+  return '<div class="bar">' + shares.map(([c, s]) => `<span title="${c} ${(s * 100).toFixed(0)}%" style="width:${s * 100}%;background:${CLASS_COLORS[c] || '#ccc'}"></span>`).join('') + '</div>'
+    + '<div class="shares">' + shares.filter(([, s]) => s >= 0.01).map(([c, s]) => `${c} ${(s * 100).toFixed(0)}%`).join(' · ') + '</div>';
+}
+
+function drawRoute(r, opts = {}) {
+  const lines = [];
+  // Alternatives first so the best path draws on top.
+  [...r.paths].reverse().forEach((p) => {
+    const i = p.rank - 1;
+    const color = opts.color || PATH_COLORS[i % PATH_COLORS.length];
+    const line = L.polyline(p.coords, {
+      color, weight: i === 0 ? 6 : 4, opacity: i === 0 ? 0.9 : 0.7,
+      dashArray: opts.dash ? '8 7' : null,
+    }).addTo(resultLayer);
+    line.bindTooltip(`${opts.label || r.mode} #${p.rank}: ${fmtKm(p.distance_m)}, ${fmtMin(p.duration_s)}`, { sticky: true });
+    lines[i] = line;
+  });
+  return lines;
+}
+
+function routeCard(r, lines, opts = {}) {
+  return r.paths.map((p) => {
+    const i = p.rank - 1;
+    const color = opts.color || PATH_COLORS[i % PATH_COLORS.length];
+    return `<div class="path" data-i="${i}" data-g="${opts.group || 'main'}">
+      <div class="top"><span class="sw${opts.dash ? ' dash' : ''}" style="background:${color}"></span>
+      <b>${esc(opts.label || r.mode)} #${p.rank}</b>
+      <span class="num">${fmtKm(p.distance_m)}</span><span class="num">${fmtMin(p.duration_s)}</span>
+      ${i > 0 ? `<span class="note num">overlap ${(p.overlap * 100).toFixed(0)}%</span>` : ''}</div>
+      ${shareBar(p.shares)}</div>`;
+  }).join('');
+}
+
+function wireCards(container, groups) {
+  container.querySelectorAll('.path').forEach((el) => {
+    const line = groups[el.dataset.g] && groups[el.dataset.g][+el.dataset.i];
+    if (!line) return;
+    el.onmouseenter = () => line.setStyle({ weight: 9 }).bringToFront();
+    el.onmouseleave = () => line.setStyle({ weight: +el.dataset.i === 0 ? 6 : 4 });
+    el.onclick = () => map.fitBounds(line.getBounds(), { padding: [40, 40] });
+  });
+}
+
+let routeSeq = 0;
+async function runRoute() {
+  if (tab !== 'route' || !origin || !dest) return;
+  const seq = ++routeSeq;
+  const q = { from: [origin.lat, origin.lng], to: [dest.lat, dest.lng], mode: $('mode').value, alternatives: +$('alts').value, departure: departure() };
+  $('route-out').innerHTML = '<div class="hint">routing…</div>';
+  const cmp = $('cmp').value;
+  const [main, other] = await Promise.allSettled([
+    api('POST', '/api/route', q),
+    cmp && cmp !== q.mode ? api('POST', '/api/route', { ...q, mode: cmp, alternatives: 1 }) : Promise.resolve(null),
+  ]);
+  if (seq !== routeSeq) return;
+  resultLayer.clearLayers();
+  let html = '';
+  const groups = {};
+  if (main.status === 'fulfilled') {
+    const r = main.value;
+    groups.main = drawRoute(r);
+    if (fitNext && groups.main.length) {
+      const b = L.latLngBounds([origin, dest]);
+      groups.main.forEach((l) => l && b.extend(l.getBounds()));
+      map.fitBounds(b, { padding: [40, 40], animate: !fromLink });
+      fitNext = false;
+    }
+    html += `<div class="hint">${r.paths.length} path(s) · ${r.elapsed_ms.toFixed(0)} ms · ${esc(r.traffic)}</div>` + routeCard(r, groups.main);
+  } else html += `<div class="err">${esc(errText(main.reason))}</div>`;
+  if (other.status === 'fulfilled' && other.value) {
+    groups.cmp = drawRoute(other.value, { color: '#111', dash: true, label: cmp });
+    html += routeCard(other.value, groups.cmp, { color: '#111', dash: true, label: cmp, group: 'cmp' });
+  } else if (other.status === 'rejected') html += `<div class="err">${esc(cmp)}: ${esc(errText(other.reason))}</div>`;
+  $('route-out').innerHTML = html;
+  wireCards($('route-out'), groups);
+}
+
+// ---------- isochrone ----------
+function placeCenter() {
+  markerLayer.clearLayers();
+  if (center) mCenter = pin(center, '●', '#111', (p) => { center = p; runIso(); });
+}
+['minutes', 'dir', 'fmt', 'res'].forEach((id) => $(id).onchange = runIso);
+
+let isoSeq = 0;
+async function runIso() {
+  if (tab !== 'iso' || !center) return;
+  const minutes = $('minutes').value.split(',').map((x) => parseInt(x, 10)).filter((x) => x > 0);
+  if (!minutes.length) return;
+  const seq = ++isoSeq;
+  $('iso-out').innerHTML = '<div class="hint">computing…</div>';
+  try {
+    const r = await api('POST', '/api/isochrone', {
+      center: [center.lat, center.lng], mode: $('mode').value, direction: $('dir').value,
+      minutes, format: $('fmt').value, h3_resolution: +$('res').value, departure: departure(),
+    });
+    if (seq !== isoSeq) return;
+    resultLayer.clearLayers();
+    const bands = [...new Set(r.sizes.map(([m]) => m))].sort((a, b) => a - b);
+    const colorOf = (m) => BAND_COLORS[Math.min(bands.indexOf(m), BAND_COLORS.length - 1)];
+    const layer = L.geoJSON(r.geojson, {
+      style: (f) => ({ color: colorOf(f.properties.minutes), weight: $('fmt').value === 'h3' ? 0.5 : 2, fillOpacity: 0.35 }),
+      onEachFeature: (f, l) => l.bindTooltip(`≤ ${f.properties.minutes} min`, { sticky: true }),
+    }).addTo(resultLayer);
+    if (r.geojson.features.length) map.fitBounds(layer.getBounds(), { padding: [30, 30], maxZoom: 15, animate: !fromLink });
+    const unit = $('fmt').value === 'h3' ? 'cells' : 'bytes';
+    $('iso-out').innerHTML = `<div class="hint">${r.elapsed_ms.toFixed(0)} ms · ${esc(r.traffic)}</div>`
+      + r.sizes.map(([m, n]) => `<div class="row"><span class="sw" style="background:${colorOf(m)};height:10px"></span>${m} min: <span class="num">${n} ${unit}</span></div>`).join('');
+  } catch (e) {
+    if (seq === isoSeq) { resultLayer.clearLayers(); $('iso-out').innerHTML = `<div class="err">${esc(errText(e))}</div>`; }
+  }
+}
+
+// ---------- map clicks ----------
+map.on('click', (e) => {
+  if (tab === 'route') {
+    if (!origin || (origin && dest)) { origin = e.latlng; dest = null; resultLayer.clearLayers(); $('route-out').innerHTML = ''; }
+    else dest = e.latlng;
+    placeRouteMarkers(); runRoute();
+  } else if (tab === 'iso') { center = e.latlng; placeCenter(); runIso(); }
+});
+
+// ---------- test cases ----------
+let cases = [];
+const caseResults = {};
+async function loadCases() {
+  try {
+    cases = await api('GET', '/api/cases');
+    renderCases();
+  } catch (e) { $('cases-list').innerHTML = `<div class="err">${esc(errText(e))}</div>`; }
+}
+$('reload-cases').onclick = () => { Object.keys(caseResults).forEach((k) => delete caseResults[k]); loadCases(); };
+
+function renderCases() {
+  if (!cases.length) { $('cases-list').innerHTML = '<div class="hint">No cases. Start the viewer with <code>--cases tests/cases/java.toml</code>.</div>'; return; }
+  const done = Object.values(caseResults);
+  const failed = done.filter((r) => !r.pass).length;
+  $('cases-summary').textContent = done.length ? `${done.length - failed} / ${cases.length} passed${failed ? `, ${failed} failed` : ''}${done.length < cases.length ? ` (${cases.length - done.length} not run)` : ''}` : '';
+  $('cases-list').innerHTML = cases.map((c, i) => {
+    const r = caseResults[i];
+    const badge = r === 'running' ? '<span class="badge">running</span>' : r ? `<span class="badge ${r.pass ? 'pass' : 'fail'}">${r.pass ? 'PASS' : 'FAIL'}</span>` : '<span class="badge">not run</span>';
+    const checks = r && r !== 'running' ? '<ul class="checks">' + r.checks.map((k) => `<li class="${k.ok ? 'ok' : 'no'}">${esc(k.what)}: <span class="num">${esc(k.detail)}</span></li>`).join('') + '</ul>'
+      + (r.error ? `<div class="err">${esc(r.error)}</div>` : '') : '';
+    const sum = r && r.route && r.route.paths.length ? `<div class="note num">${esc(c.mode)}: ${fmtKm(r.route.paths[0].distance_m)}, ${fmtMin(r.route.paths[0].duration_s)} · ${r.route.elapsed_ms.toFixed(0)} ms</div>` : `<div class="note">${esc(c.mode)}</div>`;
+    return `<div class="case"><div class="top"><span class="name" data-i="${i}">${esc(c.name)}</span>${badge}<button data-run="${i}">Run</button></div>
+      ${c.note ? `<div class="note">${esc(c.note)}</div>` : ''}${sum}${checks}</div>`;
+  }).join('');
+  $('cases-list').querySelectorAll('[data-run]').forEach((b) => b.onclick = () => runCase(+b.dataset.run, true));
+  $('cases-list').querySelectorAll('.name').forEach((n) => n.onclick = () => runCase(+n.dataset.i, true));
+}
+
+async function runCase(i, show) {
+  caseResults[i] = 'running'; renderCases();
+  try { caseResults[i] = await api('POST', `/api/cases/${i}/run`); }
+  catch (e) { caseResults[i] = { pass: false, checks: [], error: errText(e) }; }
+  renderCases();
+  if (show) showCase(i);
+}
+
+function showCase(i) {
+  const c = cases[i], r = caseResults[i];
+  resultLayer.clearLayers(); markerLayer.clearLayers();
+  pin(c.from, 'A', '#16a34a'); pin(c.to, 'B', '#dc2626');
+  const bounds = L.latLngBounds([c.from, c.to]);
+  if (r && r.route) drawRoute(r.route).forEach((l) => l && bounds.extend(l.getBounds()));
+  if (r && r.compare) drawRoute(r.compare, { color: '#111', dash: true, label: r.compare.mode });
+  map.fitBounds(bounds, { padding: [40, 40], animate: !fromLink });
+}
+
+$('run-all').onclick = async () => {
+  for (let i = 0; i < cases.length; i++) await runCase(i, false);
+};
+
+// ---------- roads layer ----------
+function roadStyle(p) {
+  if (p.class === 'toll') return { color: '#7c3aed', weight: 5 };
+  if (p.car === 'none' && p.motorbike !== 'none') return { color: '#f97316', weight: 4 };
+  if (p.car === 'none') return { color: '#16a34a', weight: 3, dashArray: '4 4' };
+  if (p.car === 'fwd' || p.car === 'bwd') return { color: '#2563eb', weight: 4 };
+  if (p.narrow) return { color: '#eab308', weight: 4 };
+  return { color: '#9ca3af', weight: 3 };
+}
+function bearing(a, b) {
+  const toR = Math.PI / 180, y = Math.sin((b[0] - a[0]) * toR) * Math.cos(b[1] * toR);
+  const x = Math.cos(a[1] * toR) * Math.sin(b[1] * toR) - Math.sin(a[1] * toR) * Math.cos(b[1] * toR) * Math.cos((b[0] - a[0]) * toR);
+  return Math.atan2(y, x) / toR; // a, b are [lng, lat]
+}
+function roadPopup(p) {
+  const w = p.width_m == null ? 'unknown' : `${p.width_m} m${p.width_tagged ? ' (tagged)' : ' (estimated)'}`;
+  const d = (x) => ({ both: 'both ways', fwd: 'one-way →', bwd: 'one-way ←', none: 'no' }[x]);
+  return `<b>${p.class}</b> · ${p.zone}<br>car: ${d(p.car)} · motorbike: ${d(p.motorbike)}<br>cycle: ${d(p.cycle)} · walk: ${d(p.walk)}<br>width: ${w}${p.narrow ? ' · narrow' : ''}<br>speed: car ${p.car_kmh}, motorbike ${p.moto_kmh} km/h · ${p.length_m} m`;
+}
+let roadsSeq = 0;
+async function loadRoads() {
+  roadsLayer.clearLayers();
+  if (!roadsAvailable || !$('roads').checked) { $('roads-status').textContent = ''; return; }
+  if (map.getZoom() < 16) { $('roads-status').textContent = 'Zoom in to 16 or more.'; return; }
+  const b = map.getBounds(), seq = ++roadsSeq;
+  try {
+    const r = await api('GET', `/api/roads?bbox=${b.getWest()},${b.getSouth()},${b.getEast()},${b.getNorth()}`);
+    if (seq !== roadsSeq) return;
+    L.geoJSON(r.geojson, {
+      style: (f) => ({ ...roadStyle(f.properties), opacity: 0.85 }),
+      onEachFeature: (f, l) => {
+        l.bindPopup(roadPopup(f.properties));
+        const p = f.properties, cs = f.geometry.coordinates;
+        if ((p.car === 'fwd' || p.car === 'bwd') && cs.length >= 2) {
+          const k = Math.floor((cs.length - 1) / 2);
+          const a = cs[k], c = cs[k + 1];
+          const mid = [(a[1] + c[1]) / 2, (a[0] + c[0]) / 2];
+          const deg = bearing(a, c) + (p.car === 'bwd' ? 180 : 0) - 90;
+          L.marker(mid, { interactive: false, icon: L.divIcon({ className: 'arrow', html: `<div style="transform:rotate(${deg}deg)">➤</div>`, iconSize: [13, 13], iconAnchor: [6, 6] }) }).addTo(roadsLayer);
+        }
+      },
+    }).addTo(roadsLayer);
+    $('roads-status').textContent = `${r.geojson.features.length} roads${r.truncated ? ' (cut: zoom in)' : ''}`;
+  } catch (e) { $('roads-status').textContent = errText(e); }
+}
+$('roads').onchange = loadRoads;
+map.on('moveend', loadRoads);
+
+// ---------- start ----------
+(async () => {
+  try {
+    const i = await api('GET', '/api/info');
+    const s = i.server;
+    const traffic = [s.factor_version && 'factors ' + s.factor_version, s.road_speeds_version && 'road speeds ' + s.road_speeds_version].filter(Boolean).join(' · ');
+    $('meta').textContent = `graph ${s.graph_version} · ${s.traffic_available ? traffic : 'free-flow only'}${s.factor_status ? ' · ' + s.factor_status : ''}`;
+    roadsAvailable = i.roads_layer;
+    $('roads-on').classList.toggle('hidden', !roadsAvailable);
+    $('roads-off').classList.toggle('hidden', roadsAvailable);
+    $('cases-file').textContent = i.cases_file ? `From ${i.cases_file}` : 'No cases file given.';
+  } catch (e) { $('meta').innerHTML = `<span class="err">${esc(errText(e))}</span>`; }
+  await applyLink();
+})();
+
+// ---------- links: the view in the address bar (#tab=route&from=..&to=..) ----------
+// Keys: tab (route|iso|cases), mode, depart (YYYY-MM-DDTHH:MM, WIB; absent = free-flow),
+// from, to, center (lat,lng), paths, compare, minutes, dir, format, res,
+// view (lat,lng,zoom), roads=1, run=all, show (case index).
+function linkOf() {
+  const h = new URLSearchParams();
+  const ll = (p) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`;
+  h.set('tab', tab);
+  if (tab !== 'cases') h.set('mode', $('mode').value);
+  if (departure()) h.set('depart', $('departure').value);
+  if (tab === 'route') {
+    if (origin) h.set('from', ll(origin));
+    if (dest) h.set('to', ll(dest));
+    h.set('paths', $('alts').value);
+    if ($('cmp').value) h.set('compare', $('cmp').value);
+  }
+  if (tab === 'iso' && center) {
+    h.set('center', ll(center));
+    h.set('minutes', $('minutes').value);
+    h.set('dir', $('dir').value);
+    h.set('format', $('fmt').value);
+    if ($('fmt').value === 'h3') h.set('res', $('res').value);
+  }
+  const c = map.getCenter();
+  h.set('view', `${c.lat.toFixed(5)},${c.lng.toFixed(5)},${map.getZoom()}`);
+  if ($('roads').checked) h.set('roads', '1');
+  return h.toString();
+}
+$('link').onclick = () => {
+  history.replaceState(null, '', '#' + linkOf());
+  if (navigator.clipboard) navigator.clipboard.writeText(location.href).catch(() => {});
+};
+
+async function applyLink() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (![...h.keys()].length) return;
+  fromLink = true;
+  map.on('mousedown touchstart', () => { fromLink = false; });
+  const ll = (s) => { const [a, b] = s.split(',').map(Number); return L.latLng(a, b); };
+  const set = (k, id) => { if (h.has(k)) $(id).value = h.get(k); };
+  set('mode', 'mode'); set('paths', 'alts'); set('compare', 'cmp');
+  set('minutes', 'minutes'); set('dir', 'dir'); set('format', 'fmt'); set('res', 'res');
+  if (h.has('depart')) { $('freeflow').checked = false; $('departure').disabled = false; $('departure').value = h.get('depart'); }
+  if (h.has('from')) origin = ll(h.get('from'));
+  if (h.has('to')) dest = ll(h.get('to'));
+  if (h.has('center')) center = ll(h.get('center'));
+  if (h.has('view')) { const [a, b, z] = h.get('view').split(',').map(Number); map.setView([a, b], z); }
+  else fitNext = true;
+  if (h.get('roads') === '1' && roadsAvailable) { $('roads').checked = true; loadRoads(); }
+  const t = h.get('tab') || (center ? 'iso' : 'route');
+  document.querySelector(`.tabs button[data-tab="${t}"]`).click();
+  if (t === 'cases') {
+    await loadCases();
+    if (h.get('run') === 'all') for (let i = 0; i < cases.length; i++) await runCase(i, false);
+    if (h.has('show')) showCase(+h.get('show'));
+  }
+}
+</script>
+</body>
+</html>

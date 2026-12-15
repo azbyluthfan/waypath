@@ -1,0 +1,130 @@
+# Route checks on the real Java graph.
+#
+# Run them all:   cargo run --release -p waypath-viewer -- check --cases tests/cases/java.toml
+# See them:       the "Test cases" tab of the viewer (started with --cases).
+# Format and keys: crates/waypath-viewer/src/cases.rs (also docs/operations/README.md).
+#
+# Bounds are wide on purpose: they catch wrong behaviour (a motorbike on a toll
+# road, a car through a gang, a 3-hour trip across Jakarta), not small changes
+# in speeds. All trips are free-flow unless a departure is given.
+
+[[case]]
+name = "Car: Jakarta to Bandung uses the Cipularang toll road"
+mode = "car"
+from = [-6.2088, 106.8456]
+to = [-6.9175, 107.6191]
+[case.expect]
+uses = ["toll"]
+min_km = 130
+max_km = 185
+min_minutes = 90
+max_minutes = 210
+min_paths = 2
+
+[[case]]
+name = "Motorbike: Jakarta to Bandung stays off toll roads"
+note = "Motorbikes may not use Indonesian toll roads, except where OSM explicitly allows them."
+mode = "motorbike"
+from = [-6.2088, 106.8456]
+to = [-6.9175, 107.6191]
+[case.expect]
+avoids = ["toll"]
+min_km = 130
+max_km = 200
+max_minutes = 300
+
+[[case]]
+name = "Car: Surabaya to Malang uses the toll road"
+mode = "car"
+from = [-7.2575, 112.7521]
+to = [-7.9666, 112.6326]
+[case.expect]
+uses = ["toll"]
+min_km = 80
+max_km = 120
+min_minutes = 55
+max_minutes = 150
+
+[[case]]
+name = "Motorbike: Surabaya to Malang stays off toll roads"
+mode = "motorbike"
+from = [-7.2575, 112.7521]
+to = [-7.9666, 112.6326]
+[case.expect]
+avoids = ["toll"]
+max_km = 110
+max_minutes = 200
+
+[[case]]
+name = "Car: Monas to Blok M"
+note = "Central to south Jakarta, about 10 km on arterials."
+mode = "car"
+from = [-6.1754, 106.8272]
+to = [-6.2443, 106.7982]
+[case.expect]
+min_km = 8
+max_km = 16
+min_minutes = 10
+max_minutes = 45
+
+[[case]]
+name = "Motorbike beats car: Monas to Blok M"
+note = "With metro_core speeds a motorbike should be quicker across the city."
+mode = "motorbike"
+from = [-6.1754, 106.8272]
+to = [-6.2443, 106.7982]
+[case.expect]
+faster_than = "car"
+avoids = ["toll"]
+
+[[case]]
+name = "Motorbike beats car: Tanah Abang to Kemayoran"
+note = "Dense area with gangs that cars cannot use."
+mode = "motorbike"
+from = [-6.1857, 106.8106]
+to = [-6.1622, 106.8457]
+[case.expect]
+faster_than = "car"
+max_km = 14
+
+[[case]]
+name = "Walk: Monas to Gambir station is short"
+mode = "walk"
+from = [-6.1754, 106.8272]
+to = [-6.1767, 106.8306]
+[case.expect]
+max_km = 2
+max_minutes = 30
+avoids = ["toll"]
+
+[[case]]
+name = "Cycle: Monas to Blok M stays off toll roads"
+mode = "cycle"
+from = [-6.1754, 106.8272]
+to = [-6.2443, 106.7982]
+[case.expect]
+avoids = ["toll"]
+max_km = 16
+slower_than = "motorbike"
+
+[[case]]
+name = "Car: Malioboro to Prambanan"
+mode = "car"
+from = [-7.7926, 110.3658]
+to = [-7.7520, 110.4915]
+[case.expect]
+min_km = 13
+max_km = 25
+min_minutes = 15
+max_minutes = 60
+
+[[case]]
+name = "Car: Semarang to Surakarta uses the toll road"
+mode = "car"
+from = [-6.9932, 110.4203]
+to = [-7.5666, 110.8166]
+[case.expect]
+uses = ["toll"]
+min_km = 85
+max_km = 130
+max_minutes = 150

@@ -1,0 +1,15 @@
+[package]
+name = "waypath-geometry"
+description = "Isochrone geometry: H3 cells, contour polygons, polylines, WKB/GeoJSON"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+waypath-core.workspace = true
+contour.workspace = true
+geo.workspace = true
+geo-types.workspace = true
+h3o.workspace = true
+rayon.workspace = true
+serde_json.workspace = true

@@ -1,0 +1,101 @@
+# Tripcast configuration. Every section is optional; these are the defaults
+# unless marked otherwise. Commands: docs/operations/README.md#6-fit-traffic-factors-tripcast
+
+# Licence or written permission covering storage and use of provider
+# results (design A4: confirm before Phase 1). Copied into every manifest.
+licence = "none yet: pilot within the free tier"
+
+[sample]
+seed = 1
+max_tries = 40
+detour = 1.3            # road length / straight distance, to aim destinations
+# Only pairs with both ends inside these boxes [min_lng, min_lat, max_lng, max_lat].
+# Empty: all of the graph. Phase 0 pilot: Jabodetabek and Surabaya.
+# areas = [[106.4, -6.8, 107.3, -5.9], [112.4, -7.5, 112.9, -7.1]]
+
+[[sample.strata]]
+name = "short"
+min_km = 2.0
+max_km = 5.0
+[[sample.strata]]
+name = "medium"
+min_km = 5.0
+max_km = 15.0
+[[sample.strata]]
+name = "long"
+min_km = 15.0
+max_km = 40.0
+[[sample.strata]]
+name = "intercity"
+min_km = 40.0
+max_km = 150.0
+
+# Pairs per origin zone type and stratum. Phase 1 (design A8): 600 pairs.
+[sample.counts.metro_core]
+short = 40
+medium = 40
+long = 30
+intercity = 10
+[sample.counts.metro_periphery]
+short = 40
+medium = 40
+long = 40
+intercity = 30
+[sample.counts.secondary_city]
+short = 30
+medium = 30
+long = 30
+intercity = 30
+[sample.counts.rural]
+short = 30
+medium = 40
+long = 60
+intercity = 80
+
+[plan]
+# "all" (80 slots), or day_type:index entries such as "mon_thu:3".
+slots = ["all"]
+# Local dates never used for departures (public holidays, Lebaran weeks).
+skip_dates = ["2026-12-25", "2027-01-01"]
+
+[run]
+concurrency = 4
+max_per_second = 5.0
+max_attempts = 4
+min_lead_minutes = 60
+keep_geometry = false   # store provider route lines only if the licence allows
+timeout_secs = 30
+# usage_file = "~/.config/waypath/usage.jsonl"   # default; one ledger for every run
+
+[decompose]
+skip_m = 200.0          # if a route does not match whole: skipped past each spot that disagrees with our map
+min_coverage = 0.9      # share of the route that must match our roads
+
+[fit]
+min_factor = 0.1
+max_factor = 1.2
+smooth = 0.5            # between adjacent slots, in units of one whole-route observation
+ridge = 1.0             # zone cell towards its all-zone parent, same units
+min_share = 0.1         # a cell counts an observation above this share of its free-flow time
+min_obs = 8             # observations for high confidence
+huber = 0.15
+holdout_share = 0.2
+holdout_seed = 7
+
+# monthly_limit: the run stops when this many requests are recorded in the
+# usage ledger this calendar month (UTC), across all campaigns and runs.
+# Kept about 10% under the free tier, since the provider's month may start
+# at another time and requests made outside Tripcast are not counted.
+[providers.here]
+api_key_env = "HERE_API_KEY"
+monthly_limit = 4500    # free allowance believed to be ~5,000/month for routing (not published by HERE: check your HERE console)
+
+[providers.tomtom]
+api_key_env = "TOMTOM_API_KEY"
+monthly_limit = 18000   # free tier: 20,000/month per API (docs.tomtom.com/pricing, 2026-12)
+
+[providers.simulated]
+# truth = "truth.parquet"   # default: built-in synthetic table (tripcast truth -o)
+noise = 0.05
+jitter_m = 3.0
+seed = 11

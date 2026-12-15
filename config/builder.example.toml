@@ -1,0 +1,42 @@
+# Waypath graph builder configuration. Every value shown is the default.
+
+[width]
+car_min_m = 2.5                 # narrower: no cars (typical gang)
+car_narrow_m = 4.0              # narrower: car speed x narrow_car_speed_factor
+narrow_car_speed_factor = 0.6
+motorbike_min_m = 1.0           # narrower: no motorbikes
+car_vehicle_width_m = 2.0       # maxwidth below this: no cars
+lane_width_m = 3.0              # width = lanes x this, when only `lanes` is tagged
+alley_m = 2.0                   # service=alley
+narrow_tag_m = 3.0              # narrow=yes
+path_default_m = 1.5            # footway, path, steps, cycleway
+
+[width.default_m]               # untagged roads, by class
+toll = 7.0
+arterial = 7.0
+collector = 6.0
+local = 4.5
+minor = 3.0
+
+[motorbike]
+toll_allowed_way_ids = []       # OSM way ids of toll roads open to motorbikes
+allow_contraflow = false        # true: motorbikes may ride against one-way streets
+
+[speeds]
+maxspeed_factor = 0.9           # free-flow = maxspeed x this, when tagged
+motorbike_calibration = 0.83    # x every motorbike speed (HERE scooter check, 2026-12-13)
+
+# km/h per class by zone: [metro_core, metro_periphery, secondary_city, rural]
+[speeds.car]
+toll = [70, 80, 80, 90]
+arterial = [35, 45, 50, 60]
+collector = [25, 35, 40, 50]
+local = [15, 20, 25, 30]
+minor = [10, 12, 15, 20]
+
+[speeds.motorbike]
+toll = [60, 70, 70, 70]
+arterial = [40, 50, 55, 60]
+collector = [30, 35, 40, 50]
+local = [20, 25, 25, 30]
+minor = [15, 15, 20, 20]
