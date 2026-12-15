@@ -1,0 +1,31 @@
+[package]
+name = "waypath-traffic"
+description = "Imports purchased traffic data: observations, matching onto the graph, per-road speeds"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "waypath-traffic"
+path = "src/main.rs"
+
+[dependencies]
+waypath-core.workspace = true
+waypath-speeds.workspace = true
+waypath-geometry.workspace = true
+waypath-builder.workspace = true
+anyhow.workspace = true
+arrow.workspace = true
+chrono.workspace = true
+clap.workspace = true
+csv.workspace = true
+geo-types.workspace = true
+parquet.workspace = true
+rayon.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

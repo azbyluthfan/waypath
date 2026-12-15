@@ -1,0 +1,69 @@
+# Waypath server configuration. Relative paths are relative to this file.
+listen = "0.0.0.0:50051"
+graph = "../data/graph_java-2026-12-11.bin"
+# Optional. Missing or invalid -> the server serves free-flow and reports it.
+factors = "../data/factors_2026w50.parquet"
+# Optional per-road speeds for this graph build (waypath-traffic build-speeds).
+# Used before the factor table; loaded at startup.
+# road_speeds = "../data/road_speeds_java-2026-12-11.bin"
+# Landmarks for faster car and motorbike routes, built in the background at
+# startup and after factor reloads (about 150 MB for Java). 0 = off.
+# landmarks = 8
+# Check the factor file for changes every N seconds (0 = only on SIGHUP).
+factor_poll_secs = 30
+# Search threads; 0 = number of CPU cores.
+search_threads = 0
+
+[limits]
+max_isochrone_s_walk = 3600
+max_isochrone_s_cycle = 3600
+max_isochrone_s_motorbike = 7200
+max_isochrone_s_car = 7200
+max_durations = 6
+max_paths = 5
+snap_radius_m = 500.0
+search_timeout_ms = 10000
+alternative_penalty = 1.4
+alternative_max_iterations = 12
+
+[speeds]
+walk_kmh = 4.4
+cycle_kmh = 13.0
+# Motorbike factor = 1 - a * (1 - car_factor)
+motorbike_sensitivity = 0.6
+# Off-road leg from the query point to the road.
+offroad_kmh = 4.4
+
+[isochrone]
+default_h3_resolution = 9
+# H3 cells of every road are precomputed at startup for these resolutions,
+# which makes H3 isochrones about 30x faster to build (Java, resolution 9:
+# 3 s and 120 MB). Default: the default resolution only. [] turns it off.
+# h3_index_resolutions = [9]
+cell_m_metro = 50.0
+cell_m_other = 100.0
+buffer_m = 150.0
+default_simplify_m = 20.0
+max_raster_cells = 4000000
+
+# Job queue on Redis, for bursts above what the replicas compute at once
+# (SubmitIsochrone, GetJob, WatchJob). Leave out to answer UNIMPLEMENTED.
+# See docs/design/job-queue.md.
+# Redis should keep an append-only file (appendonly yes, appendfsync everysec)
+# with maxmemory-policy noeviction; see docs/operations/README.md section 8.
+# Clients name themselves with x-client-id gRPC metadata and take turns.
+# [jobs]
+# redis_url = "redis://redis:6379/0"
+# key_prefix = "waypath"   # on Redis Cluster use a hash tag, e.g. "{waypath}"
+# api = true                # take submissions on this replica
+# worker = true             # run queued jobs on this replica's search threads
+# workers = 0               # jobs run at once (0 = search_threads)
+# max_wait_s = 600          # refuse a submission whose estimated wait is longer
+# max_submit = 1000         # requests per SubmitIsochrone call
+# queue_ttl_s = 900         # a job not started by then expires unrun
+# result_ttl_s = 900        # results are kept this long
+# claim_idle_s = 120        # a job whose worker went silent is retried after this
+# assumed_rate_per_s = 0    # whole-cluster jobs/s for estimates until 10 s of finishes
+#                           # are measured (0 = this replica's workers x 20); set it to
+#                           # about worker replicas x 30 for 2-thread replicas
+# dedup = true              # identical requests share one job
